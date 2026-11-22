@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   Table,
   Button,
@@ -29,14 +29,13 @@ import {
   ReloadOutlined,
 } from "@ant-design/icons";
 import { testsService } from "../services";
+import api from "../services/api";
 
 const { Title } = Typography;
 const { Option } = Select;
 const { TextArea } = Input;
 
-const API_BASE = (
-  import.meta.env.VITE_API_URL || "http://localhost:3000/api"
-).replace(/\/api$/, "");
+const API_BASE = api.defaults.baseURL.replace(/\/api$/, "");
 
 const resolveImg = (url) => {
   if (!url) return "";
@@ -45,6 +44,10 @@ const resolveImg = (url) => {
 };
 
 const Tests = () => {
+  const [sourceSets, setSourceSets] = useState([]);
+  const [checkingAvailability, setCheckingAvailability] = useState(false);
+  const availabilityRequest = useRef(0);
+  const questionRequest = useRef(0);
   const [tests, setTests] = useState([]);
   const [loading, setLoading] = useState(false);
   const [searchText, setSearchText] = useState("");
@@ -85,7 +88,8 @@ const Tests = () => {
                 row.parts.every((p) => [5, 6, 7].includes(p))
               ? "Reading"
               : "Part Test",
-          questionCount: row.total_questions ?? 0,
+          parts: row.parts,
+        questionCount: row.total_questions ?? 0,
           timeLimit: row.time_limit ?? 60,
           status: row.publication_status === "unpublished" ? "Unpublished" : row.is_active === false ? "Draft" : "Published",
           createdAt: row.created_at ? String(row.created_at).split("T")[0] : "",
@@ -200,32 +204,17 @@ const Tests = () => {
               title={hasAttempts ? disabledTooltip : "Chỉnh sửa"}
             />
             <Popconfirm
-              title={record.status === 'Published' ? 'Ngừng xuất bản đề này?' : 'Xuất bản đề này?'}
-              description="Lịch sử và các lượt đang làm vẫn được giữ lại."
-              okText="Xác nhận" cancelText="Hủy"
-              onConfirm={async () => {
-                const publication_status = record.status === 'Published' ? 'unpublished' : 'published';
-                try {
-                  await testsService.update(record.id, { publication_status });
-                  setTests(items => items.map(t => t.id === record.id ? { ...t, status: publication_status === 'published' ? 'Published' : 'Unpublished' } : t));
-                  message.success('Đã cập nhật trạng thái đề');
-                } catch (e) { message.error(e.response?.data?.error || 'Không cập nhật được trạng thái'); }
-              }}>
-              <Button size="small">{record.status === 'Published' ? 'Ngừng xuất bản' : 'Xuất bản'}</Button>
-            </Popconfirm>
-            <Popconfirm
               title="Bạn có chắc chắn muốn xóa đề luyện thi này?"
+              description="Đề sẽ được ẩn khỏi danh sách. Lịch sử và các lượt đang làm vẫn được giữ lại."
               onConfirm={() => handleDelete(record.id)}
               okText="Có"
               cancelText="Không"
-              disabled={hasAttempts}
             >
               <Button
                 type="text"
                 aria-label="Xóa" icon={<DeleteOutlined />}
                 danger
-                disabled={hasAttempts}
-                title={hasAttempts ? disabledTooltip : "Xóa"}
+                title="Xóa đề và giữ lịch sử"
               />
             </Popconfirm>
           </Space>
@@ -247,29 +236,30 @@ const Tests = () => {
       publicationStatus: "draft",
       autoAssign: true,
       partNumber: 5,
+      sourceSet: undefined,
     });
     // Force refresh bằng cách update timestamp mỗi khi mở modal
     setModalOpenTime(Date.now());
     setIsModalVisible(true);
+    api.get("/admin/questions/source-sets").then(setSourceSets).catch(() => message.error("Không thể tải danh sách bộ đề"));
     setTimeout(() => refreshAvailability(), 0);
   };
 
   const refreshAvailability = async () => {
+    const requestId = ++availabilityRequest.current;
+    const pn = Number(form.getFieldValue('partNumber'));
+    setAvailableCount(null);
+    if(!pn) {setCheckingAvailability(false); return;}
+    setCheckingAvailability(true);
     try {
-      const values = form.getFieldsValue(["partNumber"]);
-      const pn = Number(values.partNumber);
-      if (!pn) {
-        setAvailableCount(null);
-        return;
-      }
-      const res = await testsService.getAvailability({ part_number: pn });
-      setAvailableCount(Number(res?.available ?? 0));
-    } catch {
-      setAvailableCount(null);
-    }
+      const result = await testsService.getAvailability({part_number:pn,source_set:form.getFieldValue('sourceSet')});
+      if(requestId === availabilityRequest.current) setAvailableCount(Number(result.available || 0));
+    } catch { if(requestId === availabilityRequest.current) message.error('Không thể kiểm tra số câu có thể chọn'); }
+    finally {if(requestId === availabilityRequest.current) setCheckingAvailability(false);}
   };
 
-  const loadUnassignedQuestions = async (page = 1) => {
+  const loadUnassignedQuestions = async (page = 1, pageSize = questionsPagination.pageSize) => {
+    const requestId = ++questionRequest.current;
     try {
       const values = form.getFieldsValue(["partNumber"]);
       const pn = Number(values.partNumber);
@@ -288,12 +278,15 @@ const Tests = () => {
       const result = await testsService.getUnassignedQuestions({
         part_number: pn,
         page,
-        limit: questionsPagination.pageSize,
+        limit: pageSize,
+        source_set: form.getFieldValue("sourceSet"),
       });
 
+      if(requestId !== questionRequest.current) return;
       setUnassignedQuestions(result.questions || []);
       setQuestionsPagination({
         ...questionsPagination,
+        pageSize,
         current: result.page || 1,
         total: result.total || 0,
       });
@@ -306,7 +299,7 @@ const Tests = () => {
         total: 0,
       });
     } finally {
-      setLoadingQuestions(false);
+      if(requestId === questionRequest.current) setLoadingQuestions(false);
     }
   };
 
@@ -324,16 +317,21 @@ const Tests = () => {
       return;
     }
 
+    form.resetFields();
+    setAvailableCount(null);
     setEditingTest(record);
     setSelectedQuestionIds([]);
     setUnassignedQuestions([]);
-    setIsAutoAssign(true); // Mặc định là true khi edit
+    setIsAutoAssign(false); // Chỉ thêm câu khi người quản trị chủ động chọn.
     form.setFieldsValue({
       ...record,
+      partNumber: record.parts?.length === 1 ? record.parts[0] : undefined, sourceSet: undefined,
       publicationStatus: record.status === "Published" ? "published" : record.status === "Unpublished" ? "unpublished" : "draft",
-      autoAssign: true, // Mặc định khi edit
+      autoAssign: false,
     });
     setIsModalVisible(true);
+    setTimeout(() => refreshAvailability(), 0);
+    api.get("/admin/questions/source-sets").then(setSourceSets).catch(() => message.error("Không thể tải danh sách bộ đề"));
   };
 
   const handleDelete = async (id) => {
@@ -355,6 +353,7 @@ const Tests = () => {
               row.parts.every((p) => [5, 6, 7].includes(p))
             ? "Reading"
             : "Part Test",
+        parts: row.parts,
         questionCount: row.total_questions ?? 0,
         timeLimit: row.time_limit ?? 60,
         status: row.publication_status === "unpublished" ? "Unpublished" : row.is_active === false ? "Draft" : "Published",
@@ -405,6 +404,8 @@ const Tests = () => {
 
   const handleSubmit = async (values) => {
     try {
+      if(values.autoAssign && values.partNumber && (checkingAvailability || availableCount === null)) { message.warning('Vui lòng chờ kiểm tra số câu có thể chọn.'); return; }
+      if(!values.autoAssign && selectedQuestionIds.length === 0 && !editingTest && values.type !== 'Full Test') { message.warning('Chọn ít nhất một câu hỏi.'); return; }
       setLoading(true);
       const typeMap = (t) => (t === "Full Test" ? "full_test" : "part_test");
       const payload = {
@@ -430,9 +431,11 @@ const Tests = () => {
             test_id: editingTest.id,
             part_number: Number(values.partNumber),
             total_questions: Number(values.questionCount),
+            source_set: values.sourceSet,
+            selection_mode: "ordered",
           });
           if (result.assigned > 0) {
-            message.success(`Đã gán ngẫu nhiên ${result.assigned} câu hỏi`);
+            message.success(`Đã gán ${result.assigned} câu hỏi`);
           } else {
             // Hiển thị cảnh báo nếu không gán được câu hỏi nào
             const warningMsg =
@@ -452,13 +455,16 @@ const Tests = () => {
       } else {
         let newTestId = null;
 
-        if (values.autoAssign && values.partNumber && values.questionCount) {
+        if (values.partNumber && (values.autoAssign || selectedQuestionIds.length > 0)) {
           // Tự động gán
-          const requested = Number(values.questionCount);
+          const requested = values.autoAssign ? Number(values.questionCount) : selectedQuestionIds.length;
           const result = await testsService.createWithQuestions({
             ...payload,
             part_number: Number(values.partNumber),
             total_questions: requested,
+            question_ids: values.autoAssign ? undefined : selectedQuestionIds,
+            source_set: values.sourceSet,
+            selection_mode: "ordered",
           });
           const assigned = Number(
             result?.assigned ??
@@ -518,6 +524,7 @@ const Tests = () => {
               row.parts.every((p) => [5, 6, 7].includes(p))
             ? "Reading"
             : "Part Test",
+        parts: row.parts,
         questionCount: row.total_questions ?? 0,
         timeLimit: row.time_limit ?? 60,
         status: row.publication_status === "unpublished" ? "Unpublished" : row.is_active === false ? "Draft" : "Published",
@@ -559,21 +566,15 @@ const Tests = () => {
     <div className="tests-page">
 
 
-      <Card className="tests-card">
-        <Row
-          justify="space-between"
-          align="middle"
-          style={{ marginBottom: 16 }}
-        >
-          <Col>
+      <Card className="tests-card table-panel">
+        <div className="table-toolbar">
             <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>
               Tạo đề luyện thi
             </Button>
-          </Col>
-          <Col>
             <Space.Compact style={{ width: 300 }}>
               <Input
                 placeholder="Tìm kiếm đề luyện thi"
+                aria-label="Tìm kiếm đề luyện thi"
                 allowClear
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
@@ -581,11 +582,11 @@ const Tests = () => {
               />
               <Button aria-label="Tìm kiếm" icon={<SearchOutlined />} onClick={() => {}} />
             </Space.Compact>
-          </Col>
-        </Row>
+        </div>
 
         <Table
           className="tests-table"
+          scroll={{ x: 860 }}
           columns={columns}
           dataSource={tests}
           rowKey="id"
@@ -608,14 +609,28 @@ const Tests = () => {
           setSelectedQuestionIds([]);
           setUnassignedQuestions([]);
         }}
-        footer={null}
-        width={!isAutoAssign ? 1000 : 700}
+        centered
+        width={800}
+        style={{ maxWidth: 'calc(100vw - 32px)' }}
+        styles={{ body: { height: 'min(680px, calc(100dvh - 190px))', overflowY: 'auto', overflowX: 'hidden', scrollbarGutter: 'stable', paddingRight: 8 } }}
+        footer={[
+          <Button key="cancel" onClick={() => setIsModalVisible(false)}>Hủy</Button>,
+          <Button key="submit" type="primary" htmlType="submit" form="test-editor-form" loading={loading} disabled={isAutoAssign && checkingAvailability}>
+            {editingTest ? "Cập nhật" : "Tạo mới"}
+          </Button>,
+        ]}
       >
         <Form
+          id="test-editor-form"
           form={form}
           layout="vertical"
           onFinish={handleSubmit}
           onValuesChange={(changed) => {
+            if ('sourceSet' in changed) {
+              setSelectedQuestionIds([]); setUnassignedQuestions([]);
+              refreshAvailability();
+              if(!form.getFieldValue('autoAssign')) loadUnassignedQuestions(1);
+            }
             if (changed.partNumber !== undefined) {
               const pn = Number(changed.partNumber);
               const t = [1, 2, 3, 4].includes(pn) ? "Listening" : "Reading";
@@ -654,6 +669,8 @@ const Tests = () => {
             
             if (changed.autoAssign !== undefined) {
               setIsAutoAssign(changed.autoAssign);
+              form.setFields([{name:'questionCount',errors:[]}]);
+              if(!changed.autoAssign && editingTest) form.setFieldsValue({questionCount:editingTest.questionCount});
               if (!changed.autoAssign) {
                 // Tắt autoAssign: load danh sách câu hỏi nếu đã có partNumber
                 const partNumber = form.getFieldValue("partNumber");
@@ -678,7 +695,16 @@ const Tests = () => {
           <Form.Item
             name="title"
             label="Tiêu đề"
-            rules={[{ required: true, message: "Vui lòng nhập tiêu đề!" }]}
+            rules={[
+              { required: true, message: "Vui lòng nhập tiêu đề!" },
+              { validator: (_, value) => {
+                const normalize = name => String(name || '').normalize('NFKC').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('vi');
+                const name = normalize(value);
+                if (!name) return Promise.reject(new Error('Vui lòng nhập tiêu đề!'));
+                if (tests.some(test => test.id !== editingTest?.id && normalize(test.title) === name)) return Promise.reject(new Error('Tên đề thi đã tồn tại. Vui lòng chọn tên khác.'));
+                return Promise.resolve();
+              } },
+            ]}
           >
             <Input placeholder="Nhập tiêu đề đề luyện thi" />
           </Form.Item>
@@ -691,12 +717,12 @@ const Tests = () => {
             <Col xs={24} sm={12}>
               <Form.Item
                 name="type"
-                label="Loại test"
+                label="Loại đề"
                 rules={[
                   { required: true, message: "Vui lòng chọn loại test!" },
                 ]}
               >
-                <Select placeholder="Chọn loại test">
+                <Select placeholder="Chọn loại đề">
                   <Option value="Listening">Listening</Option>
                   <Option value="Reading">Reading</Option>
                   <Option value="Full Test">Full Test</Option>
@@ -706,21 +732,16 @@ const Tests = () => {
             <Col xs={24} sm={12}>
               <Form.Item
                 name="questionCount"
-                label="Số câu hỏi"
-                dependencies={["partNumber"]}
+                label={editingTest ? isAutoAssign || selectedQuestionIds.length > 0 ? "Số câu thêm vào đề" : "Số câu hiện có" : "Số câu hỏi"}
+                dependencies={["partNumber", "autoAssign", "sourceSet"]}
                 rules={[
                   { required: true, message: "Vui lòng nhập số câu hỏi!" },
                   ({ getFieldValue }) => ({
                     validator(_, value) {
-                      const partNumber = getFieldValue("partNumber");
-                      if (partNumber === 7 && value && value < 8) {
+                      if (!getFieldValue("autoAssign")) return Promise.resolve();
+                      if (getFieldValue("autoAssign") && availableCount !== null && value > availableCount) {
                         return Promise.reject(
-                          new Error("Part 7 cần tối thiểu 8 câu hỏi!")
-                        );
-                      }
-                      if (availableCount !== null && value > availableCount) {
-                        return Promise.reject(
-                          new Error("Bạn đã nhập quá số câu hỏi còn trống")
+                          new Error("Số câu vượt quá số câu có thể chọn từ bộ đề và Part này")
                         );
                       }
                       return Promise.resolve();
@@ -729,9 +750,10 @@ const Tests = () => {
                 ]}
               >
                 <InputNumber
-                  min={form.getFieldValue("partNumber") === 7 ? 8 : 1}
+                  min={1}
                   max={200}
                   placeholder="Số câu hỏi"
+                  disabled={!isAutoAssign}
                   style={{ width: "100%" }}
                 />
               </Form.Item>
@@ -743,10 +765,10 @@ const Tests = () => {
               >
                 {({ getFieldValue }) => (
                   <div style={{ fontSize: 12, color: "#999" }}>
-                    {availableCount !== null
-                      ? `Còn trống: ${availableCount} câu`
+                    {checkingAvailability ? "Đang kiểm tra số câu…" : availableCount !== null
+                      ? `${editingTest ? "Có thể thêm" : "Có thể chọn"}: ${availableCount} câu`
                       : getFieldValue("partNumber") === 7
-                      ? "Part 7 cần tối thiểu 8 câu hỏi"
+                      ? "Chọn nguyên nhóm đoạn văn"
                       : ""}
                   </div>
                 )}
@@ -789,23 +811,11 @@ const Tests = () => {
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item name="partNumber" label="Phần">
+              <Form.Item name="partNumber" label="Part">
                 <Select
                   placeholder="Chọn phần"
                   disabled={form.getFieldValue("type") === "Full Test"}
-                  onChange={(value) => {
-                    // Reset questionCount khi đổi part để tránh giá trị không hợp lệ
-                    const questionCount = form.getFieldValue("questionCount");
-                    if (value === 7 && questionCount && questionCount < 8) {
-                      form.setFieldsValue({ questionCount: 8 });
-                    } else if (
-                      value !== 7 &&
-                      questionCount &&
-                      questionCount < 1
-                    ) {
-                      form.setFieldsValue({ questionCount: 1 });
-                    }
-                  }}
+
                 >
                   <Option value={1}>Part 1</Option>
                   <Option value={2}>Part 2</Option>
@@ -819,6 +829,11 @@ const Tests = () => {
             </Col>
           </Row>
 
+          <Row gutter={16}>
+            <Col xs={24} sm={12}><Form.Item name="sourceSet" label="Bộ đề nguồn">
+              <Select showSearch allowClear placeholder="Tất cả bộ đề" options={sourceSets.map(value=>({value,label:value}))} />
+            </Form.Item></Col>
+          </Row>
           {/* Hiển thị bảng chọn câu hỏi khi tắt autoAssign */}
           {!isAutoAssign && form.getFieldValue("partNumber") && (
             <Form.Item label="Chọn câu hỏi">
@@ -867,19 +882,23 @@ const Tests = () => {
                         current: page,
                         pageSize,
                       });
-                      loadUnassignedQuestions(page);
+                      loadUnassignedQuestions(page, pageSize);
                     },
                   }}
                   rowSelection={{
+                    preserveSelectedRowKeys: true,
                     selectedRowKeys: selectedQuestionIds,
                     onChange: (selectedRowKeys) => {
                       setSelectedQuestionIds(selectedRowKeys);
+                      form.setFieldsValue({questionCount:selectedRowKeys.length || 1});
                     },
                     getCheckboxProps: (record) => ({
                       disabled: false,
                     }),
                   }}
                   columns={[
+                    {title:"Số câu gốc",dataIndex:"source_question_number",width:100,render:value=>value || "—"},
+                    {title:"Bộ đề nguồn",dataIndex:"source_set",width:160,render:value=>value || "Chưa phân bộ"},
                     {
                       title: "Nội dung câu hỏi",
                       dataIndex: "question_text",
@@ -904,14 +923,6 @@ const Tests = () => {
             </Form.Item>
           )}
 
-          <Form.Item style={{ textAlign: "right", marginBottom: 0 }}>
-            <Space>
-              <Button onClick={() => setIsModalVisible(false)}>Hủy</Button>
-              <Button type="primary" htmlType="submit">
-                {editingTest ? "Cập nhật" : "Tạo mới"}
-              </Button>
-            </Space>
-          </Form.Item>
         </Form>
       </Modal>
 

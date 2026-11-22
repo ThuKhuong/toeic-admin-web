@@ -1,9 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { Modal, Input, Card, Upload, Button, message } from "antd";
+import api from '../services/api';
 
-const API_BASE = (
-  import.meta.env.VITE_API_URL || "http://localhost:3000/api"
-).replace(/\/api$/, "");
+const API_BASE = api.defaults.baseURL.replace(/\/api$/, "");
 
 const resolveImg = (url) => {
   if (!url) return "";

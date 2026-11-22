@@ -1,6 +1,8 @@
 import axios from "axios";
+import { alignAdminSession } from './adminSessionRealm';
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000/api";
+const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:3000/api").replace(/\/+$/, '');
+for (const storage of [localStorage, sessionStorage]) alignAdminSession(storage, API_URL);
 
 // Tao instance axios
 const api = axios.create({
@@ -13,6 +15,7 @@ const api = axios.create({
 // Them token vao request neu co
 api.interceptors.request.use(
   (config) => {
+    for (const storage of [localStorage, sessionStorage]) alignAdminSession(storage, API_URL);
     const token =
       localStorage.getItem("adminToken") ||
       sessionStorage.getItem("adminToken");

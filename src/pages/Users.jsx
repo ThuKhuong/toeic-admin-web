@@ -186,29 +186,25 @@ const Users = () => {
     <div>
 
 
-      <Card>
-        <Row
-          justify="space-between"
-          align="middle"
-          style={{ marginBottom: 16 }}
-        >
-          <Col>
+      <Card className="table-panel">
+        <div className="table-toolbar">
+          <span className="muted">Danh sách tài khoản</span>
             <Input.Search
               placeholder="Tìm kiếm theo email hoặc họ tên..."
+              aria-label="Tìm kiếm người dùng"
               allowClear
               value={searchText}
               onSearch={handleSearch}
               onChange={(e) => setSearchText(e.target.value)}
-              style={{ width: 360, maxWidth: "100%" }}
               enterButton={<SearchOutlined />}
             />
-          </Col>
-        </Row>
+        </div>
 
         <Table
           columns={columns}
           dataSource={users}
           rowKey="id"
+          scroll={{ x: 720 }}
           loading={loading}
           pagination={{ showSizeChanger: true, showQuickJumper: true }}
         />
@@ -223,12 +219,12 @@ const Users = () => {
       >
         <Form form={form} layout="vertical" onFinish={handleSubmit}>
           <Row gutter={16}>
-            <Col span={12}>
+            <Col xs={24} sm={12}>
               <Form.Item name="full_name" label="Họ tên">
                 <Input placeholder="Nhập họ tên" />
               </Form.Item>
             </Col>
-            <Col span={12}>
+            <Col xs={24} sm={12}>
               <Form.Item
                 name="role"
                 label="Vai trò"

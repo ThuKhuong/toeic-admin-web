@@ -40,41 +40,6 @@ export const authService = {
   },
 };
 
-// Vocabulary APIs (Admin)
-export const vocabularyService = {
-  getAll: async (params) => {
-    const response = await api.get("/admin/vocabulary", { params });
-    return response;
-  },
-
-  getById: async (id) => {
-    const response = await api.get(`/admin/vocabulary/${id}`);
-    return response;
-  },
-
-  create: async (data) => {
-    const response = await api.post("/admin/vocabulary", data);
-    return response;
-  },
-
-  update: async (id, data) => {
-    const response = await api.put(`/admin/vocabulary/${id}`, data);
-    return response;
-  },
-
-  delete: async (id) => {
-    const response = await api.delete(`/admin/vocabulary/${id}`);
-    return response;
-  },
-
-  importBulk: async (items) => {
-    const response = await api.post("/admin/vocabulary/import", { items });
-    return response;
-  },
-
-
-};
-
 // Tests APIs (Admin)
 export const testsService = {
   getAll: async (params) => {
@@ -329,7 +294,6 @@ export const testAttemptsService = {
 export default {
   admin: adminService,
   auth: authService,
-  vocabulary: vocabularyService,
   tests: testsService,
   questions: questionsService,
   users: usersService,

@@ -32,7 +32,7 @@ export const useQuestionImport = (onImportSuccess) => {
         setPreviewAllRows(result.rows);
       }
 
-      setPreviewRows(rows.slice(0, 10));
+      setPreviewRows(rows);
       setPreviewErrors(errors);
       setPreviewPart(part);
       setPendingFile(file);
@@ -43,7 +43,8 @@ export const useQuestionImport = (onImportSuccess) => {
     return false;
   };
 
-  const doImport = async () => {
+  const doImport = async (sourceSet) => {
+    if (!sourceSet?.trim()) { message.error("Chọn hoặc nhập tên bộ đề nguồn."); return; }
     if (!pendingFile) return;
     
     try {
@@ -69,6 +70,7 @@ export const useQuestionImport = (onImportSuccess) => {
         return;
       }
 
+      items = items.map((item,index) => ({...item, source_set: sourceSet.trim(), order_in_test: Number(item.order_in_test || 101 + index)}));
       // Lưu ý: questionsService.importBulk đã đóng gói items trong { items: ... }
       const res = await questionsService.importBulk(items);
 

@@ -1,5 +1,6 @@
 import React from "react";
 import { Space, Button, Upload, Table } from "antd";
+import { UploadOutlined, DownloadOutlined } from "@ant-design/icons";
 import { downloadTemplate } from "../utils/readingExcelHelper";
 
 
@@ -17,15 +18,15 @@ const PartTabContent = ({
   const isPart7 = part === 7;
 
   return (
-    <div>
-      <Space>
+    <div className="reading-import">
+      <Space size={8} wrap>
         {isPart5 ? (
           <Upload
             accept=".xlsx,.xls"
             beforeUpload={(file) => onUpload(part, file)}
             showUploadList={false}
           >
-            <Button type="primary">Chọn file & Preview</Button>
+            <Button type="primary" icon={<UploadOutlined />}>Nhập Excel</Button>
           </Upload>
         ) : (
           <Upload
@@ -33,23 +34,23 @@ const PartTabContent = ({
             beforeUpload={(file) => onUpload(part, file)}
             showUploadList={false}
           >
-            <Button type="primary">Chọn ZIP (Excel + hình)</Button>
+            <Button type="primary" icon={<UploadOutlined />}>Nhập ZIP</Button>
           </Upload>
         )}
 
         {isPart6 && (
-          <Button onClick={onDownloadZip}>Tải file ZIP Part 6</Button>
+          <Button icon={<DownloadOutlined />} onClick={onDownloadZip}>Tải mẫu</Button>
         )}
 
         {isPart7 && onDownloadZip && (
-          <Button type="default" onClick={onDownloadZip}>
-            Tải file ZIP Part 7
+          <Button icon={<DownloadOutlined />} onClick={onDownloadZip}>
+            Tải mẫu
           </Button>
         )}
 
         {isPart5 && (
-          <Button onClick={() => downloadTemplate(part)}>
-            Tải mẫu Excel Part {part}
+          <Button icon={<DownloadOutlined />} onClick={() => downloadTemplate(part)}>
+            Tải mẫu
           </Button>
         )}
       </Space>

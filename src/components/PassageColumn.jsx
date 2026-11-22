@@ -26,6 +26,7 @@ const PassageColumn = ({
         }}
       >
         <div style={{ flex: 1, minWidth: 0 }}>
+          {record.source_set && <Tag color="cyan">{record.source_set}</Tag>}
           {record.passage_title && (
             <div style={{ fontWeight: "bold", fontSize: 16 }}>
               {record.passage_title}

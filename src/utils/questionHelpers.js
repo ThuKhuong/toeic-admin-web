@@ -15,6 +15,7 @@ export const groupQuestionsByPassage = (items) => {
 
     if (!groups.has(groupKey)) {
       groups.set(groupKey, {
+        source_set: q.source_set,
         test_name: q.test_name,
         test_id: q.test_id || null,
         passage_title: q.passage_title,
@@ -69,15 +70,21 @@ export const toUI = (row) => {
 
   return {
     id: questionId,
+    source_set: row.source_set,
+    order_in_test: row.order_in_test,
+    source_question_number: row.source_question_number,
     question_text: questionText,
     part_number: partNumber,
     difficulty: difficultyLevel,
     test_name: testName,
     test_id: testId,
     correct_answer: correctAnswer,
+    explanation: row.explanation,
     passage_title: passageTitle,
     passage_content: passageContent,
     passage_image_url: passageImageUrl,
+    passage_translation: row.passage_translation,
+    passage_explanation: row.passage_explanation,
     image_url: imageUrl,
     passage_id: passageId, passages: row.passages || [], group_id: row.group_id,
     created_at: createdAt,

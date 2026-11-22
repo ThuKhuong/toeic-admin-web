@@ -1,40 +1,39 @@
 import React, { useEffect, useState, useCallback } from "react";
 import {
+  AutoComplete,
   Table,
   Button,
   Input,
   Space,
   Card,
-  Typography,
   Tag,
   message,
-  Row,
-  Col,
-  Tabs,
+  Segmented,
+  Tooltip,
   Modal,
   Alert,
   Form,
   Select,
-  InputNumber,
-  Upload,
 } from "antd";
 import {
-  FileTextOutlined,
-  SearchOutlined,
+  EditOutlined,
+  DeleteOutlined,
   ReloadOutlined,
+  PlusOutlined,
 } from "@ant-design/icons";
 import { questionsService } from "../services";
 import { groupQuestionsByPassage, toUI } from "../utils/questionHelpers";
 import { useQuestionImport } from "../hooks/useQuestionImport";
+import QuickListeningImport from '../components/QuickListeningImport';
 import PartTabContent from "../components/PartTabContent";
+import Part6GroupList from '../components/Part6GroupList';
+import Part7GroupList from '../components/Part7GroupList';
 import PassageColumn from "../components/PassageColumn";
 import EditGroupModal from "../components/EditGroupModal";
+import "./Questions.css";
+import api from "../services/api";
 
-const { Title } = Typography;
-
-const API_BASE = (
-  import.meta.env.VITE_API_URL || "http://localhost:3000/api"
-).replace(/\/api$/, "");
+const API_BASE = api.defaults.baseURL.replace(/\/api$/, "");
 
 const resolveImg = (url) => {
   if (!url) return "";
@@ -43,6 +42,20 @@ const resolveImg = (url) => {
 };
 
 const Questions = () => {
+  const [sourceFilter, setSourceFilter] = useState();
+  const [sourceOptions, setSourceOptions] = useState([]);
+  const [importSource, setImportSource] = useState('');
+  const [createSourceOpen, setCreateSourceOpen] = useState(false);
+  const [sourceForm] = Form.useForm();
+  const normalizeSource = value => String(value || '').trim().replace(/\s+/g, ' ');
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [assignSource, setAssignSource] = useState('');
+  const [assignBusy, setAssignBusy] = useState(false);
+  const loadSources = async () => {
+    try { const saved = await api.get('/admin/questions/source-sets'); setSourceOptions(previous => [...new Set([...saved, ...previous])].sort((a,b) => a.localeCompare(b,'vi'))); }
+    catch(e) { message.error('Không thể tải danh sách bộ đề'); }
+  };
   const [questions, setQuestions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [searchText, setSearchText] = useState("");
@@ -50,6 +63,7 @@ const Questions = () => {
   const [importResults, setImportResults] = useState({ 5: [], 6: [], 7: [] });
   const [importErrors, setImportErrors] = useState({ 5: [], 6: [], 7: [] });
   const [details, setDetails] = useState({});
+  const [expandedRowKeys, setExpandedRowKeys] = useState([]);
   const [editingRecord, setEditingRecord] = useState(null);
   const [editingGroup, setEditingGroup] = useState(null);
   const [groupedQuestions, setGroupedQuestions] = useState([]);
@@ -186,7 +200,8 @@ Vui lòng xóa nhóm khỏi bài thi trước khi sửa, hoặc xóa nhóm và i
       );
       message.success("Cập nhật nhóm câu hỏi thành công");
       setEditingGroup(null);
-      load();
+      setDetails({});
+      setRefreshKey(previous => previous + 1);
     } catch (error) {
       console.error(error);
       message.error("Cập nhật nhóm câu hỏi thất bại");
@@ -261,7 +276,6 @@ Vui lòng xóa câu hỏi khỏi bài thi trước khi sửa, hoặc xóa câu h
       editForm.setFieldsValue({
         question_text: record.question_text || "",
         correct_answer: record.correct_answer || "",
-        difficulty_level: record.difficulty || 2,
         explanation: questionDetails?.explanation || "",
         choiceA: choices.find((c) => c.choice_label === "A")?.choice_text || "",
         choiceB: choices.find((c) => c.choice_label === "B")?.choice_text || "",
@@ -295,7 +309,6 @@ Vui lòng xóa câu hỏi khỏi bài thi trước khi sửa, hoặc xóa câu h
       const payload = {
         question_text: values.question_text,
         correct_answer: values.correct_answer,
-        difficulty_level: values.difficulty_level || 2,
         choices,
         explanation: values.explanation || null,
         // Part 5 không có hình ảnh
@@ -353,30 +366,21 @@ Vui lòng xóa câu hỏi khỏi bài thi trước khi sửa, hoặc xóa câu h
         error?.response?.data?.error ||
         error?.message ||
         "Không thể xóa câu hỏi";
-      const msgStr = String(errorMsg);
-      if (
-        msgStr.includes("Không thể xóa") &&
-        (msgStr.includes("đã nằm trong bài thi") ||
-          msgStr.includes("đã nằm trong đề"))
-      ) {
-        setPageError(errorMsg);
-        message.error("Câu hỏi này đã nằm trong đề thi, không xóa được");
-        Modal.error({ title: "Lỗi xóa câu hỏi", content: errorMsg });
-      } else if (
-        msgStr.includes("Không thể xóa") &&
-        msgStr.includes("đã có người làm")
-      ) {
-        setPageError(errorMsg);
-        message.error(
-          "Câu này đã có người làm. Vui lòng xóa kết quả làm bài trước"
-        );
-        Modal.error({ title: "Lỗi xóa câu hỏi", content: errorMsg });
-      } else {
-        setPageError(errorMsg);
-        message.error(errorMsg);
-        Modal.error({ title: "Lỗi xóa câu hỏi", content: errorMsg });
-      }
+      setPageError(errorMsg);
+      message.error(errorMsg);
+      Modal.error({ title: "Không thể xóa câu hỏi", content: errorMsg });
     }
+  };
+
+  const loadGroupDetails = async group => {
+    const missing = group.questions.filter(question => !details[question.id]);
+    if(!missing.length) return;
+    setLoadingChoices(previous => ({...previous,...Object.fromEntries(missing.map(question=>[question.id,true]))}));
+    const results = await Promise.allSettled(missing.map(async question => [question.id, await questionsService.getById(question.id)]));
+    const loaded = Object.fromEntries(results.filter(result=>result.status==='fulfilled').map(result=>result.value));
+    setDetails(previous => ({...previous,...loaded}));
+    setLoadingChoices(previous => ({...previous,...Object.fromEntries(missing.map(question=>[question.id,false]))}));
+    if(results.some(result=>result.status==='rejected')) {message.error('Chưa tải đủ lựa chọn. Bấm Tải lại lựa chọn để thử lại.');throw new Error('Incomplete group details');}
   };
 
   const getPassageColumns = () => [
@@ -399,31 +403,6 @@ Vui lòng xóa câu hỏi khỏi bài thi trước khi sửa, hoặc xóa câu h
   const handleUpload = async (part, file) => {
     if (part === 5) {
       return openPreview(part, file);
-    }
-    return false;
-  };
-
-  const beforeUploadZipPart6 = async (part, file) => {
-    try {
-      setLoading(true);
-      const res = await questionsService.importZipPart6(file);
-      if (res.duplicate) { message.info('File này đã được nhập, không tạo bản sao.'); return false; }
-      const createdItems = Array.isArray(res?.items) ? res.items : [];
-      const errs = Array.isArray(res?.errors) ? res.errors : [];
-      setImportResults((prev) => ({ ...prev, 6: createdItems }));
-      setImportErrors((prev) => ({ ...prev, 6: errs }));
-      message.success(
-        `Import ZIP Part 6 thành công: ${res?.created || createdItems.length}/${
-          res?.total || createdItems.length
-        }`
-      );
-      setRefreshKey((prev) => prev + 1);
-    } catch (e) {
-      setImportResults((prev) => ({ ...prev, 6: [] }));
-      setImportErrors((prev) => ({ ...prev, 6: e.response?.data?.errors || [] }));
-      message.error(`Import ZIP Part 6 thất bại: ${e.message || "Unknown"}`);
-    } finally {
-      setLoading(false);
     }
     return false;
   };
@@ -453,15 +432,6 @@ Vui lòng xóa câu hỏi khỏi bài thi trước khi sửa, hoặc xóa câu h
     return false;
   };
 
-  const downloadZipPart6 = () => {
-    const a = document.createElement("a");
-    a.href = "/templates/toeic_part6_sample.zip?v=20260926-3";
-    a.download = "toeic_part6_sample.zip";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  };
-
   const downloadZipPart7 = () => {
     const a = document.createElement("a");
     a.href = "/templates/toeic_part7_sample.zip?v=20260926-3";
@@ -475,8 +445,9 @@ Vui lòng xóa câu hỏi khỏi bài thi trước khi sửa, hoặc xóa câu h
     try {
       setLoading(true);
       const params = {};
-      if (searchText) params.search = searchText;
+      if (searchText && activeTab !== "7") params.search = searchText;
       params.part_number = Number(activeTab);
+      if(['5','6','7'].includes(activeTab) && sourceFilter) params.source_set = sourceFilter;
 
       const data = await questionsService.getAll({
         ...params,
@@ -486,10 +457,15 @@ Vui lòng xóa câu hỏi khỏi bài thi trước khi sửa, hoặc xóa câu h
 
       const mappedQuestions = Array.isArray(data) ? data.map(toUI) : [];
       setQuestions(mappedQuestions);
+      setSelectedIds([]);
 
       if (activeTab === "6" || activeTab === "7") {
         const grouped = groupQuestionsByPassage(mappedQuestions);
-        setGroupedQuestions(grouped);
+        const query = searchText.trim().toLocaleLowerCase('vi');
+        setGroupedQuestions(activeTab === '7' && query ? grouped.filter(group => [
+          group.source_set, group.passage_title, group.passage_content,
+          ...group.questions.map(q => `${q.source_question_number || q.order_in_test || ''} ${q.question_text || ''}`),
+        ].join(' ').toLocaleLowerCase('vi').includes(query)) : grouped);
       } else {
         setGroupedQuestions([]);
       }
@@ -498,46 +474,7 @@ Vui lòng xóa câu hỏi khỏi bài thi trước khi sửa, hoặc xóa câu h
     } finally {
       setLoading(false);
     }
-  }, [searchText, activeTab]);
-
-  // Load choices for grouped parts (6 & 7)
-  useEffect(() => {
-    if (
-      (activeTab === "6" || activeTab === "7") &&
-      groupedQuestions.length > 0
-    ) {
-      const loadQuestionDetails = async () => {
-        const questionIds = groupedQuestions.flatMap((group) =>
-          group.questions.map((q) => q.id)
-        );
-        const newDetails = {};
-        const newLoading = {};
-
-        for (const questionId of questionIds) {
-          if (!details[questionId]) {
-            newLoading[questionId] = true;
-            try {
-              const data = await questionsService.getById(questionId);
-              newDetails[questionId] = data;
-            } catch (error) {
-              // Silent fail - question details not critical for display
-            } finally {
-              newLoading[questionId] = false;
-            }
-          }
-        }
-
-        if (Object.keys(newDetails).length > 0) {
-          setDetails((prev) => ({ ...prev, ...newDetails }));
-        }
-        if (Object.keys(newLoading).length > 0) {
-          setLoadingChoices((prev) => ({ ...prev, ...newLoading }));
-        }
-      };
-
-      loadQuestionDetails();
-    }
-  }, [groupedQuestions, activeTab, details]);
+  }, [searchText, activeTab, sourceFilter]);
 
   useEffect(() => {
     load();
@@ -548,6 +485,7 @@ Vui lòng xóa câu hỏi khỏi bài thi trước khi sửa, hoặc xóa câu h
     setDetails({});
     setGroupedQuestions([]);
     setQuestions([]);
+    setExpandedRowKeys([]);
   }, [activeTab]);
 
   const columns = [
@@ -555,47 +493,24 @@ Vui lòng xóa câu hỏi khỏi bài thi trước khi sửa, hoặc xóa câu h
       title: "Câu hỏi",
       dataIndex: "question_text",
       key: "question_text",
-      render: (text, record) => (
-        <div style={{ maxWidth: 600 }}>
-          {text}
-          {resolveImg(record.passage_image_url || record.image_url) ? (
-            <div style={{ marginTop: 8 }}>
-              <img
-                src={resolveImg(record.passage_image_url || record.image_url)}
-                alt="Hình"
-                style={{
-                  maxWidth: 140,
-                  maxHeight: 140,
-                  borderRadius: 4,
-                  border: "1px solid #eee",
-                }}
-                onError={(e) => {
-                  e.target.style.display = "none";
-                }}
-              />
-            </div>
-          ) : null}
-        </div>
-      ),
+      render: (text) => <div className="reading-question-summary" title={text}>{text || "Chưa có nội dung"}</div>,
       sorter: (a, b) =>
         (a.question_text || "").localeCompare(b.question_text || ""),
     },
     {
-      title: "Phần",
-      dataIndex: "part_number",
-      key: "part_number",
-      align: "center",
-      render: (p) => (
-        <Tag color={p === 5 ? "blue" : p === 6 ? "purple" : "green"}>
-          Part {p}
-        </Tag>
-      ),
-      sorter: (a, b) => (a.part_number || 0) - (b.part_number || 0),
+      title: "Bộ đề nguồn",
+      width: 200,
+      dataIndex: "source_set",
+      key: "source_set",
+      render: name => name || <span className="reading-unassigned">Chưa phân bộ</span>,
     },
     {
-      title: "Test",
+      title: "Đề thi",
+      width: 180,
       dataIndex: "test_name",
       key: "test_name",
+      ellipsis: true,
+      render: (name) => name || <span className="reading-unassigned">Chưa gán</span>,
       sorter: (a, b) => (a.test_name || "").localeCompare(b.test_name || ""),
     },
     {
@@ -612,20 +527,17 @@ Vui lòng xóa câu hỏi khỏi bài thi trước khi sửa, hoặc xóa câu h
           : "";
 
         return (
-          <Space size="small">
-            <Button
-              size="small"
-              type="primary"
-              ghost
-              disabled={hasTestId}
-              onClick={() => handleEdit(record)}
-              title={hasTestId ? disabledTooltip : "Sửa câu hỏi"}
-            >
-              Sửa
-            </Button>
-            <Button size="small" danger onClick={() => handleDelete(record)}>
-              Xóa
-            </Button>
+          <Space size={4}>
+            <Tooltip title={hasTestId ? disabledTooltip : "Sửa câu hỏi"}>
+              <span>
+                <Button size="small" type="text" icon={<EditOutlined />} aria-label="Sửa câu hỏi"
+                  disabled={Boolean(hasTestId)} onClick={() => handleEdit(record)} />
+              </span>
+            </Tooltip>
+            <Tooltip title="Xóa câu hỏi">
+              <Button size="small" type="text" danger icon={<DeleteOutlined />} aria-label="Xóa câu hỏi"
+                onClick={() => handleDelete(record)} />
+            </Tooltip>
           </Space>
         );
       },
@@ -633,11 +545,8 @@ Vui lòng xóa câu hỏi khỏi bài thi trước khi sửa, hoặc xóa câu h
   ];
 
   return (
-    <div>
-
-
+    <div className="reading-bank">
       <Card>
-        <div className="bank-guide"><strong>Reading · Part 5–7</strong><span>Chọn Part để quản lý câu hỏi độc lập, đoạn văn và nhóm bài đọc.</span></div>
         {pageError && (
           <Alert
             type="error"
@@ -648,91 +557,32 @@ Vui lòng xóa câu hỏi khỏi bài thi trước khi sửa, hoặc xóa câu h
             style={{ marginBottom: 16 }}
           />
         )}
-        <Row
-          justify="space-between"
-          align="middle"
-          style={{ marginBottom: 16 }}
-        >
-          <Col>
-            <Space>
-              <Space.Compact style={{ width: 320 }}>
-                <Input
-                  placeholder="Tìm theo nội dung câu hỏi"
-                  allowClear
-                  value={searchText}
-                  onChange={(e) => setSearchText(e.target.value)}
-                  onPressEnter={() => load()}
-                />
-                <Button aria-label="Tìm kiếm" icon={<SearchOutlined />} onClick={() => load()} />
-              </Space.Compact>
-              <Button
-                icon={<ReloadOutlined />}
-                onClick={() => {
-                  setSearchText("");
-                  setRefreshKey((prev) => prev + 1);
-                }}
-              >
-                Làm mới
-              </Button>
-            </Space>
-          </Col>
-          <Col>
-            <Space />
-          </Col>
-        </Row>
-
-        <Card style={{ marginBottom: 16 }}>
-          <Tabs
-            activeKey={activeTab}
-            onChange={setActiveTab}
-            items={[
-              {
-                key: "5",
-                label: "Part 5",
-                children: (
-                  <PartTabContent
-                    part={5}
-                    importErrors={importErrors[5]}
-                    importResults={importResults[5]}
-                    onUpload={handleUpload}
-                    errorColumns={errorColumns}
-                  />
-                ),
-              },
-              {
-                key: "6",
-                label: "Part 6",
-                children: (
-                  <PartTabContent
-                    part={6}
-                    importErrors={importErrors[6]}
-                    importResults={importResults[6]}
-                    onUpload={beforeUploadZipPart6}
-                    onDownloadZip={downloadZipPart6}
-                    errorColumns={errorColumns}
-                  />
-                ),
-              },
-              {
-                key: "7",
-                label: "Part 7",
-                children: (
-                  <PartTabContent
-                    part={7}
-                    importErrors={importErrors[7]}
-                    importResults={importResults[7]}
-                    onUpload={beforeUploadZipPart7}
-                    onDownloadZip={downloadZipPart7}
-                    errorColumns={errorColumns}
-                  />
-                ),
-              },
-            ]}
-          />
-        </Card>
+        {['5','6','7'].includes(activeTab) && <Space wrap className="data-toolbar">
+          <span className="muted">Bộ đề nguồn</span>
+          <Select allowClear showSearch value={sourceFilter} onChange={setSourceFilter} onOpenChange={open => { if(open) loadSources(); }} placeholder="Tất cả bộ đề" style={{ width: 280, maxWidth: 'calc(100vw - 100px)' }} options={sourceOptions.map(value=>({value,label:value}))} />
+          {activeTab === "5" && <Button disabled={!selectedIds.length} onClick={() => { setAssignOpen(true); loadSources(); }}>Gán bộ đề ({selectedIds.length})</Button>}
+        </Space>}
+        <div className="reading-toolbar">
+          <Segmented aria-label="Chọn phần Reading" value={activeTab} onChange={setActiveTab}
+            options={[5, 6, 7].map(part => ({ label: `Part ${part}`, value: String(part) }))} />
+          <Input.Search className="reading-search" placeholder={activeTab === "6" ? "Tìm số câu, đoạn văn hoặc bộ đề…" : "Tìm nội dung câu hỏi…"} allowClear
+            value={searchText} onChange={(event) => setSearchText(event.target.value)} onSearch={() => load()} />
+          <Tooltip title="Làm mới danh sách">
+            <Button icon={<ReloadOutlined />} aria-label="Làm mới danh sách" onClick={() => {
+              setSearchText("");
+              setExpandedRowKeys([]);
+              setRefreshKey(prev => prev + 1);
+            }} />
+          </Tooltip>
+          {["6", "7"].includes(activeTab) ? <div className="reading-import"><QuickListeningImport part={Number(activeTab)} onSuccess={() => { setRefreshKey(prev => prev + 1); }} /></div> : <PartTabContent key={activeTab} part={Number(activeTab)}
+            importErrors={importErrors[activeTab]} importResults={importResults[activeTab]}
+            onUpload={activeTab === "5" ? handleUpload : beforeUploadZipPart7}
+            onDownloadZip={downloadZipPart7}
+            errorColumns={errorColumns} />}
+        </div>
 
         <Modal
-          title={`Preview Import Part ${previewPart}`}
+          title={`Kiểm tra file trước khi nhập Part ${previewPart}`}
           open={previewVisible}
           onCancel={() => {
             setPreviewVisible(false);
@@ -751,14 +601,22 @@ Vui lòng xóa câu hỏi khỏi bài thi trước khi sửa, hoặc xóa câu h
             <Button
               key="import"
               type="primary"
-              onClick={doImport}
-              disabled={previewErrors.length > 0}
+              onClick={() => doImport(importSource)}
+              disabled={importLoading || !importSource.trim() || previewErrors.length > 0 || previewRows.length === 0}
+              loading={importLoading}
             >
               Import
             </Button>,
           ]}
           width={900}
         >
+          <div style={{ marginBottom: 16 }}>
+            <label htmlFor="reading-import-source">Bộ đề nguồn *</label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+              <AutoComplete id="reading-import-source" value={importSource} onChange={setImportSource} onFocus={loadSources} disabled={importLoading} options={sourceOptions.map(value=>({value}))} filterOption={(input,option)=>option.value.toLowerCase().includes(input.toLowerCase())} placeholder="Chọn bộ có sẵn hoặc nhập tên mới, ví dụ ETS 2024 · Test 8" style={{ flex: '1 1 260px', minWidth: 0 }} />
+              <Button icon={<PlusOutlined />} disabled={importLoading} onClick={() => { sourceForm.setFieldsValue({name: importSource}); setCreateSourceOpen(true); }}>Tạo bộ đề nguồn</Button>
+            </div>
+          </div>
           {previewRows.length > 0 && (
             <Card
               size="small"
@@ -768,6 +626,17 @@ Vui lòng xóa câu hỏi khỏi bài thi trước khi sửa, hoặc xóa câu h
               <div style={{ color: "#52c41a" }}>
                 Đã tìm thấy {previewRows.length} câu hỏi hợp lệ trong file
               </div>
+              <Table
+                size="small"
+                rowKey="row"
+                columns={[
+                  { title: 'Dòng Excel', dataIndex: 'row', width: 100 },
+                  { title: 'Câu hỏi', dataIndex: 'question_text' },
+                ]}
+                dataSource={previewRows}
+                pagination={{ pageSize: 10, showTotal: total => `${total} câu hợp lệ` }}
+                scroll={{ y: 280 }}
+              />
             </Card>
           )}
           {previewErrors.length > 0 && (
@@ -779,8 +648,9 @@ Vui lòng xóa câu hỏi khỏi bài thi trước khi sửa, hoặc xóa câu h
                 size="small"
                 columns={errorColumns}
                 dataSource={previewErrors}
-                pagination={false}
-                rowKey={(r) => r?.row ?? `${r?.row}-${r?.reason}`}
+                pagination={{ pageSize: 10 }}
+                scroll={{ y: 280 }}
+                rowKey={(r, index) => `${r.row}-${r.reason || r.message}-${index}`}
               />
             </Card>
           )}
@@ -797,7 +667,20 @@ Vui lòng xóa câu hỏi khỏi bài thi trước khi sửa, hoặc xóa câu h
           onUpdateChoice={handleUpdateChoice}
         />
 
-        <Table
+        {activeTab === "6" ? <Part6GroupList key={refreshKey}
+          groups={groupedQuestions} loading={loading} details={details} loadingChoices={loadingChoices}
+          resolveImg={resolveImg} onLoadDetails={loadGroupDetails} onEdit={handleEditGroup} onDelete={handleDeleteGroup}
+        /> : activeTab === "7" ? <Part7GroupList key={`${refreshKey}-${sourceFilter || 'all'}-${searchText}`}
+          groups={groupedQuestions} loading={loading} details={details} loadingChoices={loadingChoices}
+          resolveImg={resolveImg} onLoadDetails={loadGroupDetails} onEdit={handleEditGroup} onDelete={handleDeleteGroup}
+        /> : <Table
+          rowSelection={activeTab === "5" ? { selectedRowKeys: selectedIds, onChange: setSelectedIds } : undefined}
+          className="reading-question-table"
+          size="small"
+          tableLayout="fixed"
+          scroll={{ x: activeTab === "5" ? 1000 : 680 }}
+          expandedRowKeys={expandedRowKeys}
+          onChange={() => setExpandedRowKeys([])}
           columns={
             activeTab === "6" || activeTab === "7"
               ? getPassageColumns()
@@ -824,50 +707,43 @@ Vui lòng xóa câu hỏi khỏi bài thi trước khi sửa, hoặc xóa câu h
                   const hasPassage = Boolean(
                     record.passage_title || record.passage_content
                   );
+                  const correctAnswer = d?.correct_answer || record.correct_answer;
                   return (
-                    <div>
-                      {hasPassage && (
-                        <div style={{ marginBottom: 8 }}>
-                          <div style={{ fontWeight: 600 }}>
-                            {record.passage_title || "Đoạn văn"}
-                          </div>
-                          <div>{record.passage_content}</div>
-                        </div>
-                      )}
-                      <div>
-                        Đáp án đúng:{" "}
-                        <Tag color="blue">{record.correct_answer}</Tag>
+                    <div className="reading-question-detail">
+                      <div className="reading-detail-heading">
+                        <strong>{record.question_text}</strong>
+                        <Tag color="green">Đáp án đúng: {correctAnswer || "—"}</Tag>
                       </div>
-                      {Array.isArray(d?.choices) && (
-                        <div style={{ marginTop: 8 }}>
-                          {d.choices.map((c) => (
-                            <div key={c.choice_label}>
-                              <Tag
-                                color={
-                                  c.choice_label ===
-                                  (d.correct_answer || record.correct_answer)
-                                    ? "green"
-                                    : undefined
-                                }
-                              >
-                                {c.choice_label}
-                              </Tag>{" "}
-                              {c.choice_text}
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                      {hasPassage && <div className="reading-detail-passage">
+                        <strong>{record.passage_title || "Đoạn văn"}</strong>
+                        <div>{record.passage_content}</div>
+                      </div>}
+                      {(record.passage_image_url || record.image_url) && <img className="reading-detail-image"
+                        src={resolveImg(record.passage_image_url || record.image_url)} alt="Hình minh họa câu hỏi" />}
+                      {loadingChoices[record.id] && <span>Đang tải đáp án…</span>}
+                      {Array.isArray(d?.choices) && <div className="reading-answer-grid">
+                        {d.choices.map(choice => <div key={choice.choice_label}
+                          className={`reading-answer${choice.choice_label === correctAnswer ? " is-correct" : ""}`}>
+                          <span className="reading-answer-label">{choice.choice_label}</span>
+                          <span>{choice.choice_text}</span>
+                        </div>)}
+                      </div>}
+                      {d?.explanation && <div className="reading-explanation"><strong>Giải thích:</strong> {d.explanation}</div>}
                     </div>
                   );
                 }
           }
           onExpand={async (expanded, record) => {
+            setExpandedRowKeys(expanded ? [record.id] : []);
             if (expanded && !details[record.id]) {
+              setLoadingChoices(prev => ({ ...prev, [record.id]: true }));
               try {
                 const data = await questionsService.getById(record.id);
                 setDetails((prev) => ({ ...prev, [record.id]: data }));
               } catch (error) {
-                // Silent fail - question details not critical for display
+                message.error("Không thể tải đáp án. Hãy đóng và mở lại câu hỏi.");
+              } finally {
+                setLoadingChoices(prev => ({ ...prev, [record.id]: false }));
               }
             }
           }}
@@ -878,9 +754,14 @@ Vui lòng xóa câu hỏi khỏi bài thi trước khi sửa, hoặc xóa câu h
               `${range[0]}-${range[1]} của ${total} câu hỏi`,
           }}
           defaultSortOrder={[{ field: "id", order: "descend" }]}
-        />
+        />}
       </Card>
 
+      <Modal title="Gán bộ đề nguồn" open={assignOpen} onCancel={() => { if(!assignBusy) setAssignOpen(false); }} okText="Gán bộ đề" cancelText="Hủy" confirmLoading={assignBusy} okButtonProps={{disabled:!assignSource.trim()}} onOk={async () => {
+        setAssignBusy(true);
+        try { await api.post('/admin/questions/source-sets/assign',{question_ids:selectedIds,source_set:assignSource}); setAssignOpen(false); setSelectedIds([]); message.success('Đã gán bộ đề nguồn'); await load(); }
+        catch(e) { message.error(e.message); } finally {setAssignBusy(false);}
+      }}><p>Gán bộ đề nguồn cho {selectedIds.length} câu đã chọn. Đề luyện thi hiện tại được giữ nguyên.</p><AutoComplete value={assignSource} onChange={setAssignSource} options={sourceOptions.map(value=>({value}))} placeholder="Chọn hoặc nhập tên bộ đề" style={{width:'100%'}} /></Modal>
       <Modal
         title="Xác nhận xóa nhóm"
         open={deleteModalVisible}
@@ -979,11 +860,28 @@ Vui lòng xóa câu hỏi khỏi bài thi trước khi sửa, hoặc xóa câu h
               />
             </Form.Item>
 
-            <Form.Item name="difficulty_level" label="Độ khó" initialValue={2}>
-              <InputNumber min={1} max={5} style={{ width: "100%" }} />
-            </Form.Item>
           </Form>
         )}
+      </Modal>
+      <Modal title="Tạo bộ đề nguồn" open={createSourceOpen} okText="Tạo và chọn" cancelText="Hủy" onOk={() => sourceForm.submit()} onCancel={() => { setCreateSourceOpen(false); sourceForm.resetFields(); }}>
+        <Form form={sourceForm} layout="vertical" onFinish={({name}) => {
+          const value = normalizeSource(name);
+          setSourceOptions(previous => [...previous, value].sort((a,b) => a.localeCompare(b,'vi')));
+          setImportSource(value);
+          setCreateSourceOpen(false);
+          sourceForm.resetFields();
+        }}>
+          <Form.Item name="name" label="Tên bộ đề nguồn" rules={[{validator: (_, value) => {
+            const name = normalizeSource(value);
+            if (!name) return Promise.reject(new Error('Vui lòng nhập tên bộ đề nguồn.'));
+            if (name.length > 150) return Promise.reject(new Error('Tên bộ đề tối đa 150 ký tự.'));
+            if (sourceOptions.some(source => normalizeSource(source).toLocaleLowerCase() === name.toLocaleLowerCase())) return Promise.reject(new Error('Bộ đề này đã có. Hãy chọn trong danh sách bộ đề nguồn.'));
+            return Promise.resolve();
+          }}]}>
+            <Input autoFocus maxLength={150} placeholder="Ví dụ: ETS 2026 - Test 9" onPressEnter={event => { event.preventDefault(); sourceForm.submit(); }} />
+          </Form.Item>
+          <p>Bộ đề mới sẽ được chọn ngay và được lưu khi bạn nhập câu hỏi.</p>
+        </Form>
       </Modal>
     </div>
   );

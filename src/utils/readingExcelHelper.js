@@ -29,22 +29,23 @@ export function parsePart5Excel(sheet) {
   const seen = new Map();
 
   raw.forEach((r, idx) => {
-    const A = r.A || r["A"] || r["a"];
-    const B = r.B || r["B"] || r["b"];
-    const C = r.C || r["C"] || r["c"];
-    const D = r.D || r["D"] || r["d"];
+    const rowNumber = r.__rowNum__ != null ? r.__rowNum__ + 1 : idx + 2;
+    const A = String(r.A ?? r.a ?? '').trim();
+    const B = String(r.B ?? r.b ?? '').trim();
+    const C = String(r.C ?? r.c ?? '').trim();
+    const D = String(r.D ?? r.d ?? '').trim();
     const qa = String(r.correct_answer || r["correct_answer"] || "")
       .trim()
       .toUpperCase();
     const qt = String(r.question_text || r["question_text"] || "").trim();
     const explanation = String(r.explanation || r["explanation"] || "").trim();
 
-    if (!qt) errors.push({ row: idx + 2, reason: "Thiếu nội dung câu hỏi" });
+    if (!qt) errors.push({ row: rowNumber, reason: "Thiếu nội dung câu hỏi" });
     if (!(A && B && C && D))
-      errors.push({ row: idx + 2, reason: "Thiếu đáp án A/B/C/D" });
+      errors.push({ row: rowNumber, reason: `Thiếu đáp án: ${Object.entries({ A, B, C, D }).filter(([, value]) => !value).map(([label]) => label).join(', ')}` });
     if (!["A", "B", "C", "D"].includes(qa))
       errors.push({
-        row: idx + 2,
+        row: rowNumber,
         reason: "Đáp án đúng phải là A/B/C/D",
       });
 
@@ -53,15 +54,16 @@ export function parsePart5Excel(sheet) {
     if (key) {
       if (seen.has(key))
         errors.push({
-          row: idx + 2,
+          row: rowNumber,
           reason: `Trùng câu hỏi với dòng ${seen.get(key)}`,
         });
-      else seen.set(key, idx + 2);
+      else seen.set(key, rowNumber);
     }
 
     // Chỉ thêm vào preview nếu không có lỗi cho dòng này
-    if (!errors.some((e) => e.row === idx + 2)) {
+    if (!errors.some((e) => e.row === rowNumber)) {
       rows.push({
+        row: rowNumber,
         question_text: qt,
         part_number: 5,
         explanation: explanation || null,
@@ -95,10 +97,10 @@ export function convertPart5ToItems(raw, validPreviewRows) {
         explanation:
           String(r.explanation || r["explanation"] || "").trim() || null,
         choices: [
-          { label: "A", text: String(r.A || r["A"] || "").trim() },
-          { label: "B", text: String(r.B || r["B"] || "").trim() },
-          { label: "C", text: String(r.C || r["C"] || "").trim() },
-          { label: "D", text: String(r.D || r["D"] || "").trim() },
+          { label: "A", text: String(r.A ?? r.a ?? "").trim() },
+          { label: "B", text: String(r.B ?? r.b ?? "").trim() },
+          { label: "C", text: String(r.C ?? r.c ?? "").trim() },
+          { label: "D", text: String(r.D ?? r.d ?? "").trim() },
         ],
       };
     })

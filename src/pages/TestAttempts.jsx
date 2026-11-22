@@ -180,6 +180,7 @@ const TestAttempts = () => {
       render: (_, record) => (
         <Text strong style={{ fontSize: 16 }}>
           {record.total_correct}/{record.total_questions}
+          {record.toeic_estimated_total != null && <div style={{fontSize:12,fontWeight:400,color:'#758591'}}>TOEIC ước tính: {record.toeic_estimated_total}/990</div>}
         </Text>
       ),
     },
@@ -201,28 +202,28 @@ const TestAttempts = () => {
   ];
 
   return (
-    <div>
+    <div className="attempts-page">
 
 
       {/* Statistics */}
-      <Row gutter={16} style={{ marginBottom: 24 }}>
+      <Row gutter={16} style={{ marginBottom: 20 }}>
         <Col span={24}>
-          <Card>
+          <div className="attempts-summary">
             <Statistic
               title="Tổng số lượt thi"
               value={stats.totalAttempts}
               prefix={<FileTextOutlined />}
-              valueStyle={{ color: "#3f8600" }}
             />
-          </Card>
+          </div>
         </Col>
       </Row>
 
       {/* Filters */}
-      <Card style={{ marginBottom: 24 }}>
-        <Row gutter={16} align="middle">
-          <Col span={18}>
+      <Card className="table-panel">
+        <div className="table-toolbar">
+          <div style={{ flex: '1 1 220px', maxWidth: 420 }}>
             <Select
+              aria-label="Lọc theo đề luyện thi"
               value={filters.test_id}
               placeholder="Lọc theo đề luyện thi"
               style={{ width: "100%" }}
@@ -237,11 +238,9 @@ const TestAttempts = () => {
                 </Option>
               ))}
             </Select>
-          </Col>
-          <Col span={6}>
+          </div>
             <Button
               type="default"
-              block
               onClick={() => {
                 setFilters({ test_id: undefined });
                 setPagination({ ...pagination, current: 1 });
@@ -249,13 +248,11 @@ const TestAttempts = () => {
             >
               Xóa bộ lọc
             </Button>
-          </Col>
-        </Row>
-      </Card>
+        </div>
 
       {/* Table */}
-      <Card>
         <Table
+          scroll={{ x: 860 }}
           columns={columns}
           dataSource={attempts}
           rowKey="attempt_id"
@@ -304,6 +301,29 @@ const TestAttempts = () => {
               </Descriptions.Item>
             </Descriptions>
 
+            {attemptDetail.grading && <>
+              {(attemptDetail.grading.toeic?.listening != null || attemptDetail.grading.toeic?.reading != null) && <Card size="small" style={{marginBottom:16}}>
+                <Title level={4} style={{marginTop:0}}>Điểm TOEIC ước tính{attemptDetail.grading.toeic.total != null ? `: ${attemptDetail.grading.toeic.total}/990` : ''}</Title>
+                <Space wrap>
+                  {attemptDetail.grading.toeic.listening != null && <Tag color="blue">Listening: {attemptDetail.grading.toeic.listening}/495</Tag>}
+                  {attemptDetail.grading.toeic.reading != null && <Tag color="green">Reading: {attemptDetail.grading.toeic.reading}/495</Tag>}
+                </Space>
+                <div style={{marginTop:8,color:'#758591'}}>Điểm ước tính để luyện tập, không phải điểm chính thức ETS.</div>
+              </Card>}
+              <Space wrap style={{marginBottom:16}}>
+                <Tag color="success">Đúng: {attemptDetail.grading.correct}</Tag>
+                <Tag color="error">Sai: {attemptDetail.grading.incorrect}</Tag>
+                <Tag>Bỏ trống: {attemptDetail.grading.unanswered}</Tag>
+              </Space>
+              <Title level={5}>Kết quả từng Part</Title>
+              <Table size="small" rowKey="part_number" pagination={false} style={{marginBottom:20}} dataSource={attemptDetail.grading.parts} columns={[
+                {title:'Part',dataIndex:'part_number',render:part=>`Part ${part}`},
+                {title:'Đúng / Tổng',render:(_,part)=>`${part.correct}/${part.total}`},
+                {title:'Sai',dataIndex:'incorrect'},
+                {title:'Bỏ trống',dataIndex:'unanswered'},
+                {title:'Tỷ lệ đúng',dataIndex:'score',render:score=>`${score}%`},
+              ]} />
+            </>}
             <Title level={5}>Chi tiết từng câu hỏi</Title>
             <Table
               dataSource={attemptDetail.answers || []}
