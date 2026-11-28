@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AutoComplete, Button, Image, Modal, Input, Popconfirm, Space, Table, Tag, Typography, message } from 'antd';
+import { AutoComplete, Button, Image, Modal, Input, Popconfirm, Space, Table, Tag, message } from 'antd';
 import './Part1QuestionList.css';
 import api from '../services/api';
 
@@ -27,11 +27,10 @@ export default function Part1QuestionList({ questions, loading, resolveMediaUrl,
     { title: '', key: 'action', width: 70, align: 'right', render: (_, q) => <Popconfirm title="Xóa câu hỏi này?" description="Câu hỏi sẽ bị xóa khỏi ngân hàng Listening." okText="Xóa" cancelText="Hủy" disabled={!!q.test_id} onConfirm={() => onDelete(q.question_id, part)}><Button danger size="small" disabled={!!q.test_id} title={q.test_id ? 'Câu hỏi đang được sử dụng trong đề thi' : 'Xóa câu hỏi'}>Xóa</Button></Popconfirm> },
   ];
   return <div className="part1-list">
-    <div className="part1-list__heading"><div><Typography.Title level={5} style={{ margin: 0 }}>Danh sách câu hỏi Part {part}</Typography.Title></div><Tag color="cyan">{part === 1 ? 'Photographs' : 'Question & Response'}</Tag></div>
     <Space wrap className="part1-list__filters">
       <Input.Search allowClear placeholder="Tìm mã câu, lời thoại hoặc bản dịch" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} style={{ width: 300, maxWidth: '100%' }} />
       <Button disabled={!selected.length} onClick={async () => { setAssignOpen(true); try { setSources(await api.get('/admin/listening/source-sets')); } catch { message.error('Không thể tải bộ đề'); } }}>Gán bộ đề ({selected.length})</Button>
-      <span className="part1-list__muted">{filtered.length} câu phù hợp</span>
+      <span className="part1-list__muted">{filtered.length} câu</span>
     </Space>
     <Table rowSelection={{ selectedRowKeys: selected, onChange: setSelected }} size="small" rowKey="question_id" dataSource={filtered} columns={columns} loading={loading} scroll={{ x: part === 1 ? 950 : 780 }}
       pagination={{ current: page, pageSize, pageSizeOptions: [10, 20, 50], showSizeChanger: true, hideOnSinglePage: false, locale: { items_per_page: '/ trang' }, onChange: (nextPage, nextSize) => { setPage(nextSize === pageSize ? nextPage : 1); setPageSize(nextSize); setExpanded([]); activeAudio.current?.pause(); }, showTotal: total => `${total} câu hỏi` }}

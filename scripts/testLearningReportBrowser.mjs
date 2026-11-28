@@ -110,10 +110,9 @@ try{
     await evaluate(`document.querySelector('[data-testid="parts-table"] tr[data-row-key="5"] .ant-table-row-expand-icon').click()`);
     await wait(`document.querySelector('[data-testid="history-part-5"]')`);
     assert.ok(await evaluate(`document.querySelector('[data-testid="history-part-5"]').innerText.includes('#9')`));
-    await evaluate(`document.querySelector('.assessment-technical .ant-collapse-header').click()`);
     await wait(`document.querySelector('[data-testid="ai-technical-details"]')`);
     assert.ok(await evaluate(`document.querySelector('[data-testid="ai-technical-details"]').innerText.includes('65.0% xác suất trả lời đúng')`));
-    assert.ok(await evaluate(`document.querySelector('[data-testid="ai-technical-details"]').innerText.includes('không phải điểm năng lực')`));
+    assert.ok(await evaluate(`document.querySelector('[data-testid="ai-technical-details"]').innerText.includes('LightGBM V2')`));
   });
   await check('API error clears report instead of showing zeros; manual reload recovers',async()=>{
     fail=true;await clickReload();await wait(`document.querySelector('[data-testid="report-error"]')`);

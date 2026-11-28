@@ -1,12 +1,12 @@
-body { background:#f7f8fa; color:#242a30; margin:0; }
-.assessment-page { max-width:1400px; margin:auto; padding:28px; }
-.assessment-page header { margin-bottom:20px; }
-.assessment-page h1 { font-size:30px; }
-.assessment-toolbar { margin:18px 0; }
-.assessment-counts { margin-top:16px; }
-.assessment-page>.ant-card { margin-top:16px; }
-.assessment-technical { margin-top:16px; }
-.live-assessment { padding:0; }
-.report-loading { display:flex; justify-content:center; padding:64px; }
-.live-assessment>.ant-alert { margin-top:16px; }
-@media(max-width:600px){.assessment-page{padding:16px;}.assessment-page h1{font-size:24px;}.assessment-toolbar{max-width:100%;}.assessment-page .ant-card-body{padding:14px;}}
+body { background: #f8fafc; color: #111827; margin: 0; }
+.assessment-page { max-width: 1400px; margin: auto; padding: 20px; }
+.assessment-counts { margin-top: 12px; }
+.assessment-page > .ant-card { margin-top: 12px; }
+.assessment-technical { margin-top: 12px; background: #ffffff; }
+.live-assessment { padding: 0; }
+.report-loading { display: flex; justify-content: center; padding: 48px; }
+.live-assessment > .ant-alert { margin-top: 12px; }
+@media (max-width: 600px) {
+  .assessment-page { padding: 12px; }
+  .assessment-page .ant-card-body { padding: 12px; }
+}

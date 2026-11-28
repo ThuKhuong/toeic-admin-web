@@ -14,6 +14,7 @@ import Tests from "./pages/Tests";
 import Users from "./pages/Users";
 import Questions from "./pages/Questions";
 import Listening from "./pages/Listening";
+import Vocabulary from "./pages/Vocabulary";
 import TestAttempts from "./pages/TestAttempts";
 const LearningAssessment = React.lazy(() => import("./assessmentMvp/LiveAssessmentApp"));
 import "./App.css";
@@ -45,6 +46,7 @@ function App() {
             <Route path="test-attempts" element={<TestAttempts />} />
             <Route path="questions" element={<Questions />} />
             <Route path="listening" element={<Listening />} />
+            <Route path="vocabulary" element={<Vocabulary />} />
             <Route path="users" element={<Users />} />
             <Route path="learning-assessment" element={<React.Suspense fallback={<div>Đang tải báo cáo…</div>}><LearningAssessment /></React.Suspense>} />
           </Route>

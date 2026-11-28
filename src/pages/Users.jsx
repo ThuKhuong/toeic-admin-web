@@ -145,7 +145,7 @@ const Users = () => {
       key: "role",
       render: (role) => {
         const color =
-          role === "ADMIN" ? "red" : role === "TEACHER" ? "blue" : "green";
+          role === "ADMIN" ? "red" : role === "TEACHER" ? "blue" : "cyan";
         return <Tag color={color}>{{ ADMIN: "Quản trị viên", STUDENT: "Học viên", TEACHER: "Giảng viên" }[role] || role}</Tag>;
       },
     },
@@ -154,7 +154,7 @@ const Users = () => {
       dataIndex: "is_active",
       key: "is_active",
       render: (active) => (
-        <Tag color={active ? "success" : "default"}>
+        <Tag color={active ? "green" : "default"}>
           {active ? "Đang hoạt động" : "Đã khóa"}
         </Tag>
       ),
@@ -188,16 +188,16 @@ const Users = () => {
 
       <Card className="table-panel">
         <div className="table-toolbar">
-          <span className="muted">Danh sách tài khoản</span>
-            <Input.Search
-              placeholder="Tìm kiếm theo email hoặc họ tên..."
-              aria-label="Tìm kiếm người dùng"
-              allowClear
-              value={searchText}
-              onSearch={handleSearch}
-              onChange={(e) => setSearchText(e.target.value)}
-              enterButton={<SearchOutlined />}
-            />
+          <Input.Search
+            placeholder="Tìm email hoặc họ tên..."
+            aria-label="Tìm kiếm người dùng"
+            allowClear
+            value={searchText}
+            onSearch={handleSearch}
+            onChange={(e) => setSearchText(e.target.value)}
+            enterButton={<SearchOutlined />}
+          />
+          <span className="muted">{users.length} tài khoản</span>
         </div>
 
         <Table
